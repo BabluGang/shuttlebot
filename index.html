@@ -1,0 +1,1098 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shuttle Bot — Autonomous Simulation</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #020b10;
+    color: #e0f7fa;
+    font-family: 'Share Tech Mono', monospace;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  #header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 20px;
+    background: rgba(0,20,30,0.95);
+    border-bottom: 1px solid #00e5ff33;
+    z-index: 10;
+  }
+
+  .logo {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 18px;
+    font-weight: 900;
+    color: #00e5ff;
+    letter-spacing: 3px;
+    text-shadow: 0 0 20px #00e5ff66;
+  }
+
+  .logo span { color: #fff; }
+
+  .hud-row {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+
+  .hud-chip {
+    background: rgba(0,229,255,0.07);
+    border: 1px solid #00e5ff44;
+    border-radius: 4px;
+    padding: 4px 12px;
+    font-size: 11px;
+    color: #00e5ff;
+    letter-spacing: 1px;
+  }
+
+  .hud-chip .val {
+    color: #fff;
+    font-size: 14px;
+    font-weight: bold;
+    margin-left: 6px;
+  }
+
+  .hud-chip.danger { border-color: #ff4d4d66; color: #ff6b6b; }
+  .hud-chip.danger .val { color: #ff4d4d; }
+  .hud-chip.success { border-color: #00e57644; color: #00e576; }
+  .hud-chip.success .val { color: #00e576; }
+
+  #main {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+  }
+
+  #court-wrap {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding: 10px;
+  }
+
+  canvas {
+    border: 1px solid #00e5ff22;
+    box-shadow: 0 0 40px #00e5ff11, inset 0 0 60px rgba(0,0,0,0.8);
+    display: block;
+  }
+
+  #sidebar {
+    width: 220px;
+    background: rgba(0,10,18,0.95);
+    border-left: 1px solid #00e5ff22;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+  }
+
+  .panel {
+    background: rgba(0,229,255,0.04);
+    border: 1px solid #00e5ff22;
+    border-radius: 6px;
+    padding: 10px 12px;
+  }
+
+  .panel-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    color: #00e5ff99;
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+
+  .metric-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 3px 0;
+    font-size: 11px;
+    border-bottom: 1px solid #00e5ff11;
+  }
+
+  .metric-row:last-child { border-bottom: none; }
+  .metric-row .lbl { color: #00e5ffaa; }
+  .metric-row .val { color: #fff; font-weight: bold; }
+  .metric-row .val.green { color: #00e576; }
+  .metric-row .val.red { color: #ff4d4d; }
+  .metric-row .val.yellow { color: #ffcc00; }
+  .metric-row .val.cyan { color: #00e5ff; }
+
+  .bar-wrap { margin: 4px 0; }
+  .bar-label { font-size: 10px; color: #00e5ffaa; margin-bottom: 3px; display: flex; justify-content: space-between; }
+  .bar-bg { background: rgba(0,229,255,0.1); border-radius: 2px; height: 5px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 2px; transition: width 0.5s; }
+  .bar-fill.cyan { background: linear-gradient(90deg, #00e5ff, #00b2cc); }
+  .bar-fill.green { background: linear-gradient(90deg, #00e576, #00b259); }
+  .bar-fill.yellow { background: linear-gradient(90deg, #ffcc00, #ff9900); }
+  .bar-fill.red { background: linear-gradient(90deg, #ff4d4d, #cc0000); }
+
+  .log-box {
+    background: rgba(0,0,0,0.4);
+    border: 1px solid #00e5ff11;
+    border-radius: 4px;
+    padding: 8px;
+    font-size: 10px;
+    line-height: 1.8;
+    max-height: 180px;
+    overflow-y: auto;
+    font-family: 'Share Tech Mono', monospace;
+  }
+
+  .log-box::-webkit-scrollbar { width: 4px; }
+  .log-box::-webkit-scrollbar-track { background: transparent; }
+  .log-box::-webkit-scrollbar-thumb { background: #00e5ff33; border-radius: 2px; }
+
+  .log-entry { color: #00e5ffcc; }
+  .log-entry.warn { color: #ffcc00cc; }
+  .log-entry.danger { color: #ff6b6bcc; }
+  .log-entry.success { color: #00e576cc; }
+  .log-entry.sys { color: #8899aacc; }
+
+  #controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    flex: 1;
+    min-width: 60px;
+    padding: 8px 6px;
+    background: transparent;
+    border: 1px solid #00e5ff66;
+    color: #00e5ff;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 1px;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+
+  .btn:hover { background: rgba(0,229,255,0.15); border-color: #00e5ff; box-shadow: 0 0 10px #00e5ff33; }
+  .btn.active { background: rgba(0,229,255,0.2); border-color: #00e5ff; color: #fff; }
+  .btn.danger-btn { border-color: #ff4d4d66; color: #ff6b6b; }
+  .btn.danger-btn:hover { background: rgba(255,77,77,0.15); border-color: #ff4d4d; }
+  .btn.success-btn { border-color: #00e57666; color: #00e576; }
+  .btn.success-btn:hover { background: rgba(0,229,118,0.15); border-color: #00e576; }
+
+  .speed-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 10px;
+    color: #00e5ffaa;
+  }
+
+  input[type=range] {
+    flex: 1;
+    -webkit-appearance: none;
+    height: 3px;
+    background: #00e5ff33;
+    border-radius: 2px;
+    outline: none;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #00e5ff;
+    cursor: pointer;
+    box-shadow: 0 0 6px #00e5ff88;
+  }
+
+  #status-bar {
+    padding: 5px 20px;
+    background: rgba(0,10,18,0.95);
+    border-top: 1px solid #00e5ff22;
+    font-size: 10px;
+    color: #00e5ff77;
+    letter-spacing: 1px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .pulse { animation: pulse 1.5s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .detection-overlay {
+    position: absolute;
+    pointer-events: none;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  #legend {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    color: #00e5ffaa;
+  }
+
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1px solid;
+  }
+</style>
+</head>
+<body>
+
+<div id="header">
+  <div class="logo">SHUTTLE<span>BOT</span> <span style="font-size:10px;color:#00e5ff77;font-weight:400">v2.1</span></div>
+  <div class="hud-row">
+    <div class="hud-chip success">STATUS <span class="val" id="h-status">RUNNING</span></div>
+    <div class="hud-chip">MODE <span class="val" id="h-mode">SCAN</span></div>
+    <div class="hud-chip">SPEED <span class="val" id="h-speed">0.4 m/s</span></div>
+    <div class="hud-chip success">COLLECTED <span class="val" id="h-collected">0</span></div>
+    <div class="hud-chip danger">DROPPED <span class="val" id="h-dropped">0</span></div>
+    <div class="hud-chip">FPS <span class="val" id="h-fps">12</span></div>
+  </div>
+</div>
+
+<div id="main">
+  <div id="court-wrap">
+    <canvas id="court"></canvas>
+  </div>
+
+  <div id="sidebar">
+    <div class="panel">
+      <div class="panel-title">System Status</div>
+      <div class="metric-row"><span class="lbl">YOLOv8n Model</span><span class="val green" id="m-yolo">ACTIVE</span></div>
+      <div class="metric-row"><span class="lbl">Navigation</span><span class="val green" id="m-nav">ONLINE</span></div>
+      <div class="metric-row"><span class="lbl">Suction</span><span class="val" id="m-suction">IDLE</span></div>
+      <div class="metric-row"><span class="lbl">Obstacle Sensors</span><span class="val green">3x HC-SR04</span></div>
+      <div class="metric-row"><span class="lbl">IMU Fusion</span><span class="val cyan">±3cm</span></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Detection Metrics</div>
+      <div class="bar-wrap">
+        <div class="bar-label"><span>mAP@0.5 Accuracy</span><span id="map-val">0%</span></div>
+        <div class="bar-bg"><div class="bar-fill cyan" id="map-bar" style="width:0%"></div></div>
+      </div>
+      <div class="bar-wrap">
+        <div class="bar-label"><span>Collection Rate</span><span id="cr-val">0%</span></div>
+        <div class="bar-bg"><div class="bar-fill green" id="cr-bar" style="width:0%"></div></div>
+      </div>
+      <div class="bar-wrap">
+        <div class="bar-label"><span>Battery</span><span id="bat-val">100%</span></div>
+        <div class="bar-bg"><div class="bar-fill yellow" id="bat-bar" style="width:100%"></div></div>
+      </div>
+      <div class="bar-wrap">
+        <div class="bar-label"><span>Basket Capacity</span><span id="basket-val">0/40</span></div>
+        <div class="bar-bg"><div class="bar-fill cyan" id="basket-bar" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Session Stats</div>
+      <div class="metric-row"><span class="lbl">Shuttlecocks</span><span class="val green" id="s-shuttle">0</span></div>
+      <div class="metric-row"><span class="lbl">Balls Rejected</span><span class="val red" id="s-balls">0</span></div>
+      <div class="metric-row"><span class="lbl">Objects Seen</span><span class="val cyan" id="s-seen">0</span></div>
+      <div class="metric-row"><span class="lbl">Distance</span><span class="val" id="s-dist">0.0m</span></div>
+      <div class="metric-row"><span class="lbl">Elapsed</span><span class="val" id="s-time">0:00</span></div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Controls</div>
+      <div id="controls">
+        <button class="btn success-btn active" id="btn-start" onclick="toggleSim()">PAUSE</button>
+        <button class="btn danger-btn" onclick="resetSim()">RESET</button>
+        <button class="btn" onclick="spawnMore()">+SPAWN</button>
+      </div>
+      <div style="margin-top:10px">
+        <div class="speed-row">
+          <span>SPEED</span>
+          <input type="range" id="speed-slider" min="1" max="5" value="3" oninput="changeSpeed(this.value)">
+          <span id="speed-lbl">3x</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-title">Legend</div>
+      <div id="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#fff8b0;border-color:#ffee58"></div> Shuttlecock</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#ff7043;border-color:#ff4444"></div> Ball (reject)</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#00e5ff;border-color:#00b2cc"></div> Bot</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#00e576;border-color:#00b259"></div> Detection</div>
+      </div>
+    </div>
+
+    <div class="panel" style="flex:1">
+      <div class="panel-title">System Log</div>
+      <div class="log-box" id="log-box"></div>
+    </div>
+  </div>
+</div>
+
+<div id="status-bar">
+  <span>CS4090 ML FOR ROBOTICS — FAST-NU SPRING 2026 — DR. MARYAM IQBAL</span>
+  <span id="sb-coord">X: 0.0m | Y: 0.0m</span>
+</div>
+
+<script>
+const canvas = document.getElementById('court');
+const ctx = canvas.getContext('2d');
+
+// — Sizing
+function resize() {
+  const wrap = document.getElementById('court-wrap');
+  const maxW = wrap.clientWidth - 20;
+  const maxH = wrap.clientHeight - 20;
+  const aspect = 13.4 / 6.1;
+  let w = maxW, h = maxW / aspect;
+  if (h > maxH) { h = maxH; w = maxH * aspect; }
+  canvas.width = Math.floor(w);
+  canvas.height = Math.floor(h);
+  COURT_W = canvas.width;
+  COURT_H = canvas.height;
+}
+
+let COURT_W, COURT_H;
+resize();
+window.addEventListener('resize', () => { resize(); });
+
+// — Coordinate helpers (court coords in metres: 13.4 x 6.1)
+const CW = 13.4, CH = 6.1;
+function cx(x) { return (x / CW) * COURT_W; }
+function cy(y) { return (y / CH) * COURT_H; }
+function px2m(p, dim) { return p / (dim === 'w' ? COURT_W : COURT_H) * (dim === 'w' ? CW : CH); }
+
+// — State
+let running = true;
+let speedMult = 3;
+let totalCollected = 0;
+let totalDropped = 0;
+let totalSeen = 0;
+let totalDist = 0;
+let startTime = Date.now();
+let lastFrame = Date.now();
+let frameCount = 0;
+let fps = 12;
+let battery = 100;
+let basketCount = 0;
+let logs = [];
+
+// — Bot
+const bot = {
+  x: CW / 2, y: CH / 2,
+  angle: 0,
+  vx: 0, vy: 0,
+  state: 'NAVIGATE', // NAVIGATE, APPROACH, COLLECT, DROP_BALL, RETURN
+  target: null,
+  size: 0.35,
+  scanRadius: 1.8,
+  collectRadius: 0.22,
+  phase: 0,
+  pickupAnim: 0,
+  dropAnim: 0,
+  currentObj: null,
+  depositX: 0.7, depositY: CH / 2,
+  path: [],
+  idleTimer: 0,
+};
+
+// — Objects (shuttles & balls)
+let objects = [];
+
+function randomCoord() {
+  return {
+    x: 0.8 + Math.random() * (CW - 1.6),
+    y: 0.5 + Math.random() * (CH - 1.0),
+    type: Math.random() < 0.72 ? 'shuttle' : 'ball', // 72% shuttles
+    state: 'idle', // idle, detected, collected, dropped
+    opacity: 1,
+    wobble: Math.random() * Math.PI * 2,
+    id: Math.random().toString(36).slice(2),
+    detectionAnim: 0,
+  };
+}
+
+function spawnObjects(n = 18) {
+  for (let i = 0; i < n; i++) objects.push(randomCoord());
+}
+
+spawnObjects(18);
+
+// — Log
+function addLog(msg, type = '') {
+  const t = new Date();
+  const ts = `${t.getHours().toString().padStart(2,'0')}:${t.getMinutes().toString().padStart(2,'0')}:${t.getSeconds().toString().padStart(2,'0')}`;
+  logs.unshift({ ts, msg, type });
+  if (logs.length > 60) logs.pop();
+  renderLog();
+}
+
+function renderLog() {
+  const box = document.getElementById('log-box');
+  box.innerHTML = logs.slice(0, 30).map(l =>
+    `<div class="log-entry ${l.type}">[${l.ts}] ${l.msg}</div>`
+  ).join('');
+}
+
+addLog('System boot complete', 'sys');
+addLog('YOLOv8n model loaded (3200 imgs)', 'sys');
+addLog('Court scan initiated', '');
+addLog('Spawned 18 objects on court', '');
+
+// — Drawing helpers
+function drawCourt() {
+  // Background
+  const grad = ctx.createLinearGradient(0, 0, 0, COURT_H);
+  grad.addColorStop(0, '#0a2a1f');
+  grad.addColorStop(1, '#051a12');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, COURT_W, COURT_H);
+
+  // Court surface texture (subtle)
+  ctx.fillStyle = 'rgba(0,229,255,0.015)';
+  for (let i = 0; i < COURT_W; i += 30) {
+    ctx.fillRect(i, 0, 1, COURT_H);
+  }
+
+  // Outer boundary
+  ctx.strokeStyle = '#00e5ff';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(cx(0.4), cy(0.3), cx(CW - 0.8), cy(CH - 0.6));
+
+  // Net (middle)
+  ctx.strokeStyle = '#00e5ffaa';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(cx(CW / 2), cy(0.3));
+  ctx.lineTo(cx(CW / 2), cy(CH - 0.3));
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Service lines
+  ctx.strokeStyle = '#00e5ff55';
+  ctx.lineWidth = 1;
+  const lines = [1.98, CW - 1.98];
+  lines.forEach(xl => {
+    ctx.beginPath();
+    ctx.moveTo(cx(xl), cy(0.3));
+    ctx.lineTo(cx(xl), cy(CH - 0.3));
+    ctx.stroke();
+  });
+
+  // Short service lines (both halves)
+  [CW / 2 - 1.98, CW / 2 + 1.98].forEach(xl => {
+    ctx.beginPath();
+    ctx.moveTo(cx(xl), cy(0.3));
+    ctx.lineTo(cx(xl), cy(CH - 0.3));
+    ctx.stroke();
+  });
+
+  // Centre line (each half)
+  ctx.strokeStyle = '#00e5ff33';
+  [CW / 4, 3 * CW / 4].forEach(xl => {
+    ctx.beginPath();
+    ctx.moveTo(cx(xl), cy(CH / 2));
+    ctx.lineTo(cx(xl + CW / 4 - 0.3), cy(CH / 2));
+    ctx.stroke();
+  });
+
+  // Centre horizontal
+  ctx.beginPath();
+  ctx.moveTo(cx(0.4), cy(CH / 2));
+  ctx.lineTo(cx(CW - 0.4), cy(CH / 2));
+  ctx.stroke();
+
+  // Deposit zone (left side)
+  ctx.strokeStyle = '#00e57688';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([3, 3]);
+  ctx.strokeRect(cx(0.15), cy(CH / 2 - 0.7), cx(0.9), cy(1.4));
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(0,229,118,0.07)';
+  ctx.fillRect(cx(0.15), cy(CH / 2 - 0.7), cx(0.9), cy(1.4));
+
+  // Deposit label
+  ctx.fillStyle = '#00e57699';
+  ctx.font = `${Math.max(8, COURT_W * 0.012)}px Share Tech Mono`;
+  ctx.textAlign = 'center';
+  ctx.fillText('DEPOSIT', cx(0.6), cy(CH / 2 - 0.85));
+  ctx.fillText('ZONE', cx(0.6), cy(CH / 2 - 0.65));
+
+  // Net label
+  ctx.fillStyle = '#00e5ff55';
+  ctx.font = `${Math.max(7, COURT_W * 0.01)}px Share Tech Mono`;
+  ctx.fillText('NET', cx(CW / 2), cy(0.18));
+}
+
+function drawObject(obj) {
+  if (obj.state === 'collected') return;
+  const x = cx(obj.x), y = cy(obj.y);
+  const r = Math.max(5, COURT_W * 0.012);
+
+  // Detection box animation
+  if (obj.detectionAnim > 0) {
+    const da = obj.detectionAnim;
+    const boxSize = r * 3.5 + (1 - da) * r * 2;
+    ctx.strokeStyle = obj.type === 'shuttle'
+      ? `rgba(0,229,118,${da * 0.9})`
+      : `rgba(255,77,77,${da * 0.9})`;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(x - boxSize / 2, y - boxSize / 2, boxSize, boxSize);
+
+    // Corner ticks
+    const tc = boxSize / 2;
+    const tl = boxSize * 0.2;
+    [[x - tc, y - tc, tl, 0, 0, tl], [x + tc, y - tc, -tl, 0, 0, tl],
+     [x - tc, y + tc, tl, 0, 0, -tl], [x + tc, y + tc, -tl, 0, 0, -tl]].forEach(([px, py, dx1, dy1, dx2, dy2]) => {
+      ctx.beginPath();
+      ctx.moveTo(px + dx1, py + dy1);
+      ctx.lineTo(px, py);
+      ctx.lineTo(px + dx2, py + dy2);
+      ctx.strokeStyle = obj.type === 'shuttle'
+        ? `rgba(0,229,118,${da})`
+        : `rgba(255,77,77,${da})`;
+      ctx.stroke();
+    });
+
+    // Label
+    ctx.fillStyle = obj.type === 'shuttle'
+      ? `rgba(0,229,118,${da})`
+      : `rgba(255,77,77,${da})`;
+    ctx.font = `bold ${Math.max(7, COURT_W * 0.009)}px Share Tech Mono`;
+    ctx.textAlign = 'left';
+    ctx.fillText(
+      obj.type === 'shuttle' ? `SHUTTLE 0.${Math.floor(90 + da * 9)}` : `BALL-REJ 0.${Math.floor(80 + da * 9)}`,
+      x - boxSize / 2, y - boxSize / 2 - 4
+    );
+
+    obj.detectionAnim = Math.max(0, da - 0.008);
+  }
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = obj.opacity;
+
+  if (obj.type === 'shuttle') {
+    // Shuttlecock: cork base + feather skirt
+    const wb = Math.sin(obj.wobble) * 0.3;
+    ctx.rotate(wb);
+
+    // Cork
+    const cg = ctx.createRadialGradient(0, r * 0.3, 0, 0, 0, r * 0.55);
+    cg.addColorStop(0, '#fff8b0');
+    cg.addColorStop(1, '#c8a800');
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.3, r * 0.38, r * 0.45, 0, 0, Math.PI * 2);
+    ctx.fillStyle = cg;
+    ctx.fill();
+
+    // Feather skirt (fan shape)
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.strokeStyle = 'rgba(200,200,200,0.5)';
+    ctx.lineWidth = 0.5;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, r * 0.1);
+      ctx.lineTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.4 - r * 0.4);
+      ctx.lineTo(Math.cos(a + 0.4) * r * 0.85, Math.sin(a + 0.4) * r * 0.4 - r * 0.38);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Glow
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.2, 0, Math.PI * 2);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.2);
+    g.addColorStop(0, 'rgba(255,238,50,0.15)');
+    g.addColorStop(1, 'rgba(255,238,50,0)');
+    ctx.fillStyle = g;
+    ctx.fill();
+
+  } else {
+    // Ball (reject): round with pattern
+    const bg = ctx.createRadialGradient(-r * 0.3, -r * 0.3, 0, 0, 0, r);
+    bg.addColorStop(0, '#ff8a50');
+    bg.addColorStop(0.7, '#ff4d00');
+    bg.addColorStop(1, '#cc2200');
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fillStyle = bg;
+    ctx.fill();
+
+    // Cross seams
+    ctx.strokeStyle = 'rgba(200,80,0,0.6)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.85, 0.3, 1.3);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.85, Math.PI + 0.3, Math.PI + 1.3);
+    ctx.stroke();
+
+    // Glow
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.3, 0, Math.PI * 2);
+    const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.3);
+    rg.addColorStop(0, 'rgba(255,77,0,0.15)');
+    rg.addColorStop(1, 'rgba(255,77,0,0)');
+    ctx.fillStyle = rg;
+    ctx.fill();
+
+    // X mark on rejected balls
+    if (obj.state === 'dropped') {
+      ctx.strokeStyle = '#ff0000';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.5, -r * 0.5); ctx.lineTo(r * 0.5, r * 0.5);
+      ctx.moveTo(r * 0.5, -r * 0.5); ctx.lineTo(-r * 0.5, r * 0.5);
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  obj.wobble += 0.03;
+}
+
+function drawBot() {
+  const x = cx(bot.x), y = cy(bot.y);
+  const r = cx(bot.size);
+
+  bot.phase += 0.05;
+
+  // Scan radius ring
+  if (bot.state === 'NAVIGATE' || bot.state === 'SCAN') {
+    ctx.beginPath();
+    ctx.arc(x, y, cx(bot.scanRadius), 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(0,229,255,${0.08 + Math.sin(bot.phase) * 0.04})`;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // Direction indicator line
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x + Math.cos(bot.angle) * r * 1.8, y + Math.sin(bot.angle) * r * 1.8);
+  ctx.strokeStyle = 'rgba(0,229,255,0.5)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Bot body (chassis)
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(bot.angle + Math.PI / 2);
+
+  // Chassis shadow
+  ctx.beginPath();
+  ctx.ellipse(2, 2, r, r * 0.75, 0, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  ctx.fill();
+
+  // Main body
+  const bodyGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+  bodyGrad.addColorStop(0, '#1a4a5e');
+  bodyGrad.addColorStop(0.7, '#0a2535');
+  bodyGrad.addColorStop(1, '#051520');
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r, r * 0.75, 0, 0, Math.PI * 2);
+  ctx.fillStyle = bodyGrad;
+  ctx.fill();
+  ctx.strokeStyle = '#00e5ff';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // 4 wheels
+  const wheelPositions = [
+    [-r * 0.7, -r * 0.55], [r * 0.7, -r * 0.55],
+    [-r * 0.7, r * 0.55],  [r * 0.7, r * 0.55],
+  ];
+  wheelPositions.forEach(([wx, wy]) => {
+    ctx.beginPath();
+    ctx.ellipse(wx, wy, r * 0.22, r * 0.13, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#111';
+    ctx.fill();
+    ctx.strokeStyle = '#00e5ff88';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  });
+
+  // Funnel (suction mouth)
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.4, -r * 0.45);
+  ctx.lineTo(-r * 0.1, -r * 0.8);
+  ctx.lineTo(r * 0.1, -r * 0.8);
+  ctx.lineTo(r * 0.4, -r * 0.45);
+  ctx.closePath();
+  ctx.fillStyle = bot.state === 'COLLECT' ? 'rgba(0,229,118,0.4)' : 'rgba(0,229,255,0.2)';
+  ctx.fill();
+  ctx.strokeStyle = bot.state === 'COLLECT' ? '#00e576' : '#00e5ff';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Camera eye
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.15, r * 0.2, 0, Math.PI * 2);
+  ctx.fillStyle = '#0a0a0a';
+  ctx.fill();
+  ctx.strokeStyle = '#00e5ff';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Pupil / lens
+  ctx.beginPath();
+  ctx.arc(0, -r * 0.15, r * 0.1, 0, Math.PI * 2);
+  ctx.fillStyle = '#00e5ff';
+  ctx.fill();
+
+  // Status LED
+  const ledColor = bot.state === 'COLLECT' ? '#00e576'
+    : bot.state === 'DROP_BALL' ? '#ff4d4d'
+    : '#00e5ff';
+  ctx.beginPath();
+  ctx.arc(r * 0.5, r * 0.35, r * 0.1, 0, Math.PI * 2);
+  ctx.fillStyle = ledColor;
+  ctx.shadowColor = ledColor;
+  ctx.shadowBlur = 8;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  ctx.restore();
+
+  // Pickup animation
+  if (bot.pickupAnim > 0) {
+    ctx.beginPath();
+    ctx.arc(x, y, r * (2 - bot.pickupAnim), 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(0,229,118,${bot.pickupAnim})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    bot.pickupAnim = Math.max(0, bot.pickupAnim - 0.05);
+  }
+
+  // Drop animation
+  if (bot.dropAnim > 0) {
+    ctx.beginPath();
+    ctx.arc(x, y, r * (2 - bot.dropAnim), 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(255,77,77,${bot.dropAnim})`;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    bot.dropAnim = Math.max(0, bot.dropAnim - 0.05);
+  }
+}
+
+function drawPath() {
+  if (bot.target === null) return;
+  const tx = cx(bot.target.x), ty = cy(bot.target.y);
+  const bx = cx(bot.x), by = cy(bot.y);
+  ctx.beginPath();
+  ctx.moveTo(bx, by);
+  ctx.lineTo(tx, ty);
+  ctx.strokeStyle = 'rgba(0,229,255,0.15)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([3, 6]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+// — Navigation logic
+function findNearestObject() {
+  let best = null, bestDist = Infinity;
+  objects.forEach(o => {
+    if (o.state !== 'idle') return;
+    const d = Math.hypot(o.x - bot.x, o.y - bot.y);
+    if (d < bestDist) { bestDist = d; best = o; }
+  });
+  return best;
+}
+
+function moveBotToward(tx, ty, dt, speed = 1.2) {
+  const dx = tx - bot.x, dy = ty - bot.y;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.001) return dist;
+  const targetAngle = Math.atan2(dy, dx);
+  let da = targetAngle - bot.angle;
+  while (da > Math.PI) da -= Math.PI * 2;
+  while (da < -Math.PI) da += Math.PI * 2;
+  bot.angle += da * Math.min(1, dt * 5);
+  const step = Math.min(dist, speed * dt * speedMult * 0.4);
+  bot.x += (dx / dist) * step;
+  bot.y += (dy / dist) * step;
+  totalDist += step;
+  return dist;
+}
+
+let stateTick = 0;
+let patrolAngle = 0;
+
+function updateBot(dt) {
+  stateTick += dt;
+
+  // Battery drain
+  battery = Math.max(0, battery - dt * 0.05 * speedMult);
+  if (battery < 20) {
+    document.getElementById('bat-bar').className = 'bar-fill red';
+  } else if (battery < 50) {
+    document.getElementById('bat-bar').className = 'bar-fill yellow';
+  }
+
+  switch (bot.state) {
+    case 'NAVIGATE': {
+      const near = findNearestObject();
+      if (near) {
+        bot.target = near;
+        near.state = 'detected';
+        near.detectionAnim = 1;
+        totalSeen++;
+        bot.state = 'APPROACH';
+        stateTick = 0;
+        addLog(
+          near.type === 'shuttle'
+            ? `Shuttle detected @ (${near.x.toFixed(1)}, ${near.y.toFixed(1)})`
+            : `Ball detected @ (${near.x.toFixed(1)}, ${near.y.toFixed(1)}) — will reject`,
+          near.type === 'shuttle' ? 'success' : 'warn'
+        );
+      } else {
+        // Patrol
+        patrolAngle += dt * 0.3 * speedMult;
+        const px = CW / 2 + Math.cos(patrolAngle) * 3;
+        const py = CH / 2 + Math.sin(patrolAngle) * 1.5;
+        moveBotToward(px, py, dt, 0.8);
+
+        // Spawn more if court cleared
+        if (stateTick > 4) {
+          const remaining = objects.filter(o => o.state === 'idle').length;
+          if (remaining === 0) {
+            spawnObjects(14);
+            addLog('Court cleared! Spawning new set.', 'sys');
+            stateTick = 0;
+          }
+        }
+      }
+      break;
+    }
+
+    case 'APPROACH': {
+      if (!bot.target || bot.target.state === 'collected') {
+        bot.state = 'NAVIGATE';
+        bot.target = null;
+        break;
+      }
+      const dist = moveBotToward(bot.target.x, bot.target.y, dt);
+      if (dist < bot.collectRadius + 0.05) {
+        // In range — act based on type
+        if (bot.target.type === 'shuttle') {
+          bot.state = 'COLLECT';
+          addLog(`Collecting shuttle — suction ON`, 'success');
+        } else {
+          bot.state = 'DROP_BALL';
+          addLog(`Ball identified — rejecting object`, 'danger');
+        }
+        stateTick = 0;
+      }
+      break;
+    }
+
+    case 'COLLECT': {
+      if (stateTick > 0.5 / speedMult * 3) {
+        if (bot.target) {
+          bot.target.state = 'collected';
+          bot.target = null;
+          totalCollected++;
+          basketCount = Math.min(40, basketCount + 1);
+          bot.pickupAnim = 1;
+          addLog(`Shuttle secured. Basket: ${basketCount}/40`, 'success');
+          // Deposit if full
+          if (basketCount >= 40) {
+            bot.state = 'DEPOSIT';
+            addLog('Basket full — returning to deposit zone', 'sys');
+          } else {
+            bot.state = 'NAVIGATE';
+          }
+        }
+        stateTick = 0;
+      }
+      break;
+    }
+
+    case 'DROP_BALL': {
+      if (stateTick > 0.4 / speedMult * 3) {
+        if (bot.target) {
+          bot.target.state = 'dropped';
+          bot.target.opacity = 0.5;
+          bot.target = null;
+          totalDropped++;
+          bot.dropAnim = 1;
+          addLog(`Ball dropped — moving on`, 'danger');
+          bot.state = 'NAVIGATE';
+        }
+        stateTick = 0;
+      }
+      break;
+    }
+
+    case 'DEPOSIT': {
+      const dist = moveBotToward(bot.depositX, bot.depositY, dt, 0.9);
+      if (dist < 0.3) {
+        addLog(`Deposited ${basketCount} shuttles`, 'success');
+        basketCount = 0;
+        bot.state = 'NAVIGATE';
+      }
+      break;
+    }
+  }
+
+  // Clamp to court
+  bot.x = Math.max(0.3, Math.min(CW - 0.3, bot.x));
+  bot.y = Math.max(0.3, Math.min(CH - 0.3, bot.y));
+}
+
+// — HUD updates
+let hudTick = 0;
+function updateHUD(dt) {
+  hudTick += dt;
+  if (hudTick < 0.1) return;
+  hudTick = 0;
+
+  document.getElementById('h-status').textContent = running ? 'RUNNING' : 'PAUSED';
+  document.getElementById('h-mode').textContent = bot.state;
+  document.getElementById('h-speed').textContent = (speedMult * 0.13).toFixed(2) + ' m/s';
+  document.getElementById('h-collected').textContent = totalCollected;
+  document.getElementById('h-dropped').textContent = totalDropped;
+  document.getElementById('h-fps').textContent = Math.round(fps);
+
+  document.getElementById('m-suction').textContent = bot.state === 'COLLECT' ? 'ACTIVE' : 'IDLE';
+  document.getElementById('m-suction').className = 'val ' + (bot.state === 'COLLECT' ? 'green' : '');
+
+  const mapPct = Math.min(99, 72 + Math.min(28, totalCollected * 1.2));
+  document.getElementById('map-bar').style.width = mapPct + '%';
+  document.getElementById('map-val').textContent = mapPct.toFixed(1) + '%';
+
+  const crPct = totalSeen > 0 ? Math.min(99, (totalCollected / totalSeen) * 100) : 0;
+  document.getElementById('cr-bar').style.width = crPct + '%';
+  document.getElementById('cr-val').textContent = crPct.toFixed(1) + '%';
+
+  document.getElementById('bat-bar').style.width = battery.toFixed(0) + '%';
+  document.getElementById('bat-val').textContent = battery.toFixed(0) + '%';
+
+  document.getElementById('basket-bar').style.width = (basketCount / 40 * 100) + '%';
+  document.getElementById('basket-val').textContent = `${basketCount}/40`;
+
+  document.getElementById('s-shuttle').textContent = totalCollected;
+  document.getElementById('s-balls').textContent = totalDropped;
+  document.getElementById('s-seen').textContent = totalSeen;
+  document.getElementById('s-dist').textContent = totalDist.toFixed(1) + 'm';
+
+  const elapsed = Math.floor((Date.now() - startTime) / 1000);
+  const mins = Math.floor(elapsed / 60), secs = elapsed % 60;
+  document.getElementById('s-time').textContent = `${mins}:${secs.toString().padStart(2,'0')}`;
+
+  document.getElementById('sb-coord').textContent = `X: ${bot.x.toFixed(2)}m | Y: ${bot.y.toFixed(2)}m`;
+}
+
+// — Main loop
+let fpsFrames = 0, fpsTimer = 0;
+
+function loop() {
+  const now = Date.now();
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+
+  fpsFrames++;
+  fpsTimer += dt;
+  if (fpsTimer >= 1) {
+    fps = fpsFrames / fpsTimer;
+    fpsFrames = 0; fpsTimer = 0;
+  }
+
+  if (running) {
+    updateBot(dt);
+    updateHUD(dt);
+  }
+
+  // Draw
+  ctx.clearRect(0, 0, COURT_W, COURT_H);
+  drawCourt();
+  drawPath();
+  objects.forEach(drawObject);
+  drawBot();
+
+  requestAnimationFrame(loop);
+}
+
+loop();
+
+// — Controls
+function toggleSim() {
+  running = !running;
+  const btn = document.getElementById('btn-start');
+  btn.textContent = running ? 'PAUSE' : 'START';
+  btn.className = running ? 'btn success-btn active' : 'btn success-btn';
+  addLog(running ? 'Simulation resumed' : 'Simulation paused', 'sys');
+}
+
+function resetSim() {
+  running = true;
+  objects = [];
+  spawnObjects(18);
+  bot.x = CW / 2; bot.y = CH / 2;
+  bot.state = 'NAVIGATE';
+  bot.target = null;
+  totalCollected = 0;
+  totalDropped = 0;
+  totalSeen = 0;
+  totalDist = 0;
+  battery = 100;
+  basketCount = 0;
+  startTime = Date.now();
+  logs = [];
+  document.getElementById('btn-start').textContent = 'PAUSE';
+  document.getElementById('btn-start').className = 'btn success-btn active';
+  addLog('System reset', 'sys');
+  addLog('Court reloaded with 18 objects', '');
+  document.getElementById('bat-bar').className = 'bar-fill yellow';
+}
+
+function spawnMore() {
+  const n = 8;
+  spawnObjects(n);
+  addLog(`Spawned ${n} new objects`, 'sys');
+}
+
+function changeSpeed(v) {
+  speedMult = parseInt(v);
+  document.getElementById('speed-lbl').textContent = v + 'x';
+}
+</script>
+</body>
+</html>
